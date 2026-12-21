@@ -17,3 +17,5 @@ body.in-workspace{background:#fff;color:#27312b}.chat-shell{height:100vh;min-hei
 .sidebar-bottom{margin-top:auto}@media(max-width:500px){.chat-sidebar{grid-template-columns:1fr auto}.sidebar-bottom{grid-column:2;grid-row:1;margin-top:0}#profileEdit{grid-column:1;grid-row:2}#resumeButton{grid-column:2;grid-row:2}#restartOnboarding{grid-column:1 / -1;grid-row:3}}
 .sidebar-action.active{background:#dfeadf;color:#285442;font-weight:650}.inline-panel:not(.hidden){margin-top:24px}@media(max-width:500px){#chatViewButton{display:block;grid-column:1 / -1;grid-row:2}#profileEdit{grid-column:1;grid-row:3}#resumeButton{grid-column:2;grid-row:3}#restartOnboarding{grid-column:1 / -1;grid-row:4}}
 .answer-transfer{padding:14px 0;border-top:1px solid #e4e9e3}.answer-transfer p{white-space:pre-wrap;overflow-wrap:anywhere}.answer-transfer select{max-width:100%;margin:0 10px 8px 0;padding:9px;border:1px solid #dfe7dd;border-radius:8px;background:#fff}.answer-transfer [role=status]{display:block;margin-top:8px;font-size:12px;color:#59745f}
+
+#publicDemoNotice{padding:10px 16px;text-align:center;background:#e8efe5;font-size:14px;color:#374f40;position:relative;z-index:2}
