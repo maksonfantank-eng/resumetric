@@ -1,0 +1,13 @@
+node_modules/
+data/
+.env*
+!.env.example
+*.env.txt
+*.sqlite*
+*.pem
+*.key
+inputs/
+CEO_PROMPT.md
+docs/methodology/
+docs/screens/
+evals/runs/
