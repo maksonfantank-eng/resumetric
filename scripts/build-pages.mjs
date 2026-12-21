@@ -4,8 +4,14 @@ import { fileURLToPath } from 'node:url';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const output=join(root,'pages-dist');
+// Every deployment has a unique asset directory, including all module imports.
+const version = /^[a-f0-9]{40}$/i.test(process.env.GITHUB_SHA || '')
+  ? process.env.GITHUB_SHA.slice(0,12)
+  : Date.now().toString(36);
+const releaseName = `build-${version}`;
+const release = join(output,releaseName);
 async function copy(source,target=source) {
-  const dest=join(output,target);
+  const dest=join(release,target);
   await mkdir(dirname(dest),{recursive:true});
   await cp(join(root,source),dest,{recursive:true});
 }
@@ -19,12 +25,12 @@ await copy('node_modules/pdfjs-dist/legacy/build/pdf.mjs','assets/pdf/pdf.mjs');
 await copy('node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs','assets/pdf/pdf.worker.min.mjs');
 for (const dir of ['standard_fonts','cmaps','wasm']) await copy(`node_modules/pdfjs-dist/${dir}`,`assets/pdf/${dir}`);
 await copy('node_modules/pdfjs-dist/LICENSE','assets/pdf/LICENSE.txt');
-await writeFile(join(output,'public/api.js'),"export { apiFetch } from '../web/pages-entry.js';\n");
+await writeFile(join(release,'public/api.js'),"export { apiFetch } from '../web/pages-entry.js';\n");
 let html=await readFile(join(root,'public/index.html'),'utf8');
-html=html.replaceAll('href="/style.css"','href="./public/style.css"')
+html=html.replaceAll('href="/style.css"',`href="./${releaseName}/public/style.css"`)
   .replaceAll('href="/"','href="./"')
   .replace(/<a[^>]*href="\/admin"[^>]*>[\s\S]*?<\/a>/g,'')
-  .replace('<script type="module" src="/app.js"></script>','<script src="./assets/docx.js"></script><script src="./assets/jszip.js"></script><script type="module" src="./public/app.js"></script>');
+  .replace('<script type="module" src="/app.js"></script>',`<script src="./${releaseName}/assets/docx.js"></script><script src="./${releaseName}/assets/jszip.js"></script><script type="module" src="./${releaseName}/public/app.js"></script>`);
 await writeFile(join(output,'index.html'),html);
 await writeFile(join(output,'.nojekyll'),'');
 console.log(`GitHub Pages build: ${output}`);
