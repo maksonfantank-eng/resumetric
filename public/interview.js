@@ -61,14 +61,16 @@ for (const mode of Object.keys(stages)) stages[mode].push(...extra);
 export function interviewStages(mode) { return stages[mode] || stages.grow; }
 export function interviewGuidance(mode, answered) { return interviewStages(mode)[Math.max(0, Math.min(28, Math.floor(Number(answered) || 0)))]; }
 export function openingQuestion(mode) { return openings[mode] || openings.grow; }
+const completion = 'Проверьте собранные сведения и перенесите подтверждённые факты в профиль. Затем можно открыть черновик резюме.';
 export function nextInterviewQuestion({ mode='grow', history=[], message='' } = {}) {
   const activeMode=Object.hasOwn(stages,mode)?mode:'grow';
   const previous=[...(Array.isArray(history)?history:[])].reverse().find(item=>item?.role==='assistant'&&typeof item.text==='string')?.text || openingQuestion(activeMode);
+  if (previous === completion) return completion;
   // Questions and requests for help do not count as answers to the pending prompt.
   if (/\?|^(?:а\s+)?(?:что|как|зачем|почему|объясните|поясните)(?:\s|$)/iu.test(String(message).trim())) {
     return `Можно ответить своими словами и пропустить то, чего вы пока не знаете.\n\n${previous.replace(/^Можно ответить своими словами и пропустить то, чего вы пока не знаете\.\n\n/u,'')}`;
   }
   const last=previous.replace(/^Можно ответить своими словами и пропустить то, чего вы пока не знаете\.\n\n/u,'');
   const index=stages[activeMode].indexOf(last);
-  return stages[activeMode][index+1] || 'Проверьте собранные сведения и перенесите подтверждённые факты в профиль. Затем можно открыть черновик резюме.';
+  return stages[activeMode][index+1] || completion;
 }

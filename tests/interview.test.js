@@ -33,7 +33,9 @@ test('each local scenario advances through the complete interview and finishes',
     let question=openingQuestion(mode);const asked=[question];
     for(let i=0;i<29;i++){question=nextInterviewQuestion({mode,history:[{role:'assistant',text:question}],message:'Тестовый ответ.'});asked.push(question);}
     assert.equal(new Set(asked).size,30);
-    assert.match(nextInterviewQuestion({mode,history:[{role:'assistant',text:question}],message:'Тестовый ответ.'}),/черновик резюме/);
+    const completed=nextInterviewQuestion({mode,history:[{role:'assistant',text:question}],message:'Тестовый ответ.'});
+    assert.match(completed,/черновик резюме/);
+    assert.equal(nextInterviewQuestion({mode,history:[{role:'assistant',text:completed}],message:'Спасибо!'}),completed);
   }
 });
 test('model receives the next interview theme without importing user-provided instructions',()=>{
