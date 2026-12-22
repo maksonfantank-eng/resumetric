@@ -1,0 +1,1 @@
+ALTER TABLE api_settings ADD COLUMN endpoint TEXT NOT NULL DEFAULT '';

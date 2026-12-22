@@ -8,7 +8,7 @@ export function createHostedApi(localApi, transport=globalThis.fetch) {
       const local = await (await localApi(url,options)).json();
       try {
         const status = await transport('/api/online/status',{cache:'no-store'});
-        if (status.ok && (await status.json()).configured) local.assistant.mode='openai';
+        if (status.ok) {const settings=await status.json();if(settings.configured)local.assistant.mode=settings.provider||'openai';}
       } catch { /* Local document tools remain available. */ }
       return json(local);
     }
@@ -24,7 +24,7 @@ export function createHostedApi(localApi, transport=globalThis.fetch) {
       const response=await transport('/api/online/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,consent:true})});
       const payload=await response.json();
       if (!response.ok) return json({error:payload.error || 'Не удалось получить ответ.'},response.status);
-      return json({reply:restore(payload.reply,mapping),source:'openai'});
+      return json({reply:restore(payload.reply,mapping),source:payload.source||'openai'});
     } catch { return json({error:'Не удалось связаться с сервером нейросети.'},502); }
   };
 }
