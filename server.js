@@ -20,16 +20,29 @@ if (process.loadEnvFile) { try { process.loadEnvFile(); } catch {} }
 const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 3000);
 const store = openStore(root, { memory: process.env.RESUMETRIC_MEMORY_DB === '1' }); const adminPassword=process.env.DEMO_ADMIN_PASSWORD || 'admin'; const sessions=new Map(); let loginFailures=0, loginBlockedUntil=0;
+const providers = ['auto','chatgpt','openai','local'];
+let assistantProvider = providers.includes(process.env.RESUMETRIC_ASSISTANT_PROVIDER) ? process.env.RESUMETRIC_ASSISTANT_PROVIDER : 'auto';
+let apiEnv = process.env;
+let updatingAssistant = false;
+async function activeAssistant() {
+  if (assistantProvider !== 'auto') return assistantProvider;
+  if (process.env.RESUMETRIC_CHATGPT_DISABLED !== '1' && (await planStatus()).connected) return 'chatgpt';
+  return getOpenAIStatus(apiEnv).mode;
+}
+function assistantSettings() {
+  return {provider:assistantProvider, apiConfigured:!!String(apiEnv.OPENAI_API_KEY || '').trim(), model:String(apiEnv.OPENAI_MODEL || 'gpt-4.1-mini')};
+}
 const send = (res, status, data, type = 'application/json; charset=utf-8') => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(type.startsWith('application/json') ? JSON.stringify(data) : data); };
 async function body(req, limit = 200000) { let chunks = ''; for await (const chunk of req) { chunks += chunk; if (chunks.length > limit) throw Error('Слишком большой запрос.'); } return JSON.parse(chunks || '{}'); }
 function adminSession(req) { const token=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('admin_session='))?.slice(14);const expires=sessions.get(token);if(!expires||expires<Date.now()){sessions.delete(token);return false;}return true; }
 function sameOrigin(req) { const origin=req.headers.origin;return !origin || origin===`http://${req.headers.host}` || origin===`https://${req.headers.host}`; }
-function localBrowserRequest(req) { return ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(req.headers.host || '') && !!req.headers.origin && sameOrigin(req) && /^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || ''); }
+function loopback(req) { return ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(req.headers.host || ''); }
+function localBrowserRequest(req) { return loopback(req) && !!req.headers.origin && sameOrigin(req) && /^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || ''); }
 function csvCell(value) { let text=String(value??'');if(/^[=+\-@\t\r]/.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"'; }
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
-    if(req.method==='GET' && url.pathname==='/api/config') { const plan=process.env.RESUMETRIC_CHATGPT_DISABLED==='1'?{connected:false}:await planStatus(); return send(res,200,{price:config.price,freeMessages:config.freeMessages,assistant:{mode:plan.connected?'chatgpt':getOpenAIStatus().mode}}); }
+    if(req.method==='GET' && url.pathname==='/api/config') { return send(res,200,{price:config.price,freeMessages:config.freeMessages,assistant:{mode:await activeAssistant()}}); }
     if(req.method==='GET' && url.pathname==='/api/chatgpt/status') {
       if (!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) || !/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(req.headers.host || '')) return send(res,403,{error:'Доступно только на этом компьютере.'});
       if (!adminSession(req)) return send(res,401,{error:'Войдите в админку.'});
@@ -53,17 +66,17 @@ const server = http.createServer(async (req, res) => {
       const data = await body(req);
       if (!data.consent || typeof data.message !== 'string' || !data.message.trim()) return send(res, 400, { error: 'Нужно согласие и сообщение.' });
       if (!sameOrigin(req)) return send(res, 403, { error:'Недопустимый источник запроса.' });
-      const plan = process.env.RESUMETRIC_CHATGPT_DISABLED==='1'?{connected:false}:await planStatus();
-      if (plan.connected) {
+      const active = await activeAssistant();
+      if (active === 'chatgpt') {
+        if (process.env.RESUMETRIC_CHATGPT_DISABLED === '1') return send(res,503,{error:'ChatGPT отключён в настройках сервера.'});
         if (!localBrowserRequest(req)) return send(res,403,{error:'ChatGPT доступен только на этом компьютере.'});
         try { return send(res,200,{reply:await callChatGPTPlan(data),source:'chatgpt'}); }
         catch(error) { return send(res,error instanceof OpenAIError ? error.status : 502,{error:error instanceof OpenAIError ? error.message : 'Не удалось получить ответ от ChatGPT.'}); }
       }
-      const ai = getOpenAIStatus();
-      if (ai.mode === 'needs_setup') return send(res,503,{error:'OpenAI не включён: укажите OPENAI_SYNTHETIC_ONLY=true в .env и перезапустите сервер.'});
-      if (ai.mode === 'openai') {
+      if (active === 'needs_setup') return send(res,503,{error:'OpenAI не включён: укажите OPENAI_SYNTHETIC_ONLY=true в .env и перезапустите сервер.'});
+      if (active === 'openai') {
         if (!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return send(res,403,{error:'Тестовый OpenAI доступен только на этом компьютере.'});
-        try { return send(res,200,{reply:await callOpenAI(data),source:'openai'}); }
+        try { return send(res,200,{reply:await callOpenAI(data,apiEnv),source:'openai'}); }
         catch(error) { return send(res,error instanceof OpenAIError ? error.status : 502,{error:error instanceof OpenAIError ? error.message : 'Не удалось получить ответ от OpenAI.'}); }
       }
       const sanitized = mask(data.message, data.profile || {});
@@ -97,6 +110,29 @@ const server = http.createServer(async (req, res) => {
     }
     if(req.method==='POST' && url.pathname==='/api/admin/login') { if(!localBrowserRequest(req))return send(res,403,{error:'Недопустимый источник.'});if(Date.now()<loginBlockedUntil)return send(res,429,{error:'Слишком много попыток. Попробуйте позже.'});const data=await body(req);const a=Buffer.from(String(data.password||'')),b=Buffer.from(adminPassword);if(data.username!=='admin'||a.length!==b.length||!timingSafeEqual(a,b)){if(++loginFailures>=5){loginBlockedUntil=Date.now()+60000;loginFailures=0;}return send(res,401,{error:'Неверный логин или пароль.'});}loginFailures=0;const token=randomBytes(32).toString('hex');sessions.set(token,Date.now()+8*3600000);res.setHeader('Set-Cookie',`admin_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800`);return send(res,200,{ok:true}); }
     if(url.pathname.startsWith('/api/admin/')) { if(!adminSession(req))return send(res,401,{error:'Войдите в админку.'});if(!sameOrigin(req))return send(res,403,{error:'Недопустимый источник.'});
+      if(url.pathname==='/api/admin/assistant') {
+        if (!loopback(req)) return send(res,403,{error:'Доступно только на этом компьютере.'});
+        if (req.method==='GET') return send(res,200,{...assistantSettings(),active:await activeAssistant()});
+        if (req.method==='POST') {
+          if (!localBrowserRequest(req)) return send(res,403,{error:'Недопустимый источник.'});
+          const data=await body(req,4096);
+          if (updatingAssistant) return send(res,409,{error:'Дождитесь окончания проверки подключения.'});
+          if (!providers.includes(data.provider)) return send(res,400,{error:'Выберите нейросеть.'});
+          if (data.provider !== 'openai') { assistantProvider=data.provider; return send(res,200,{...assistantSettings(),active:await activeAssistant()}); }
+          const key=typeof data.apiKey==='string'?data.apiKey.trim():'';
+          const model=typeof data.model==='string'?data.model.trim():'';
+          if (key && (!/^sk-[A-Za-z0-9_-]{16,}$/.test(key) || key.length>512)) return send(res,400,{error:'Проверьте формат ключа OpenAI.'});
+          if (model && !/^[A-Za-z0-9._:-]{1,100}$/.test(model)) return send(res,400,{error:'Проверьте название модели.'});
+          const candidate={...apiEnv,OPENAI_API_KEY:key || apiEnv.OPENAI_API_KEY,OPENAI_MODEL:model || apiEnv.OPENAI_MODEL};
+          updatingAssistant=true;
+          try {
+            await callOpenAI({mode:'start',message:'Вымышленный тест подключения. Задайте один вопрос об учебном проекте.'},candidate);
+            apiEnv=candidate; assistantProvider='openai';
+            return send(res,200,{...assistantSettings(),active:'openai',tested:true});
+          } catch(error) { return send(res,error instanceof OpenAIError?error.status:502,{error:error instanceof OpenAIError?error.message:'Не удалось проверить OpenAI.'}); }
+          finally { updatingAssistant=false; }
+        }
+      }
       if(req.method==='POST'&&url.pathname==='/api/admin/logout'){if(!localBrowserRequest(req))return send(res,403,{error:'Недопустимый источник.'});const token=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('admin_session='))?.slice(14);sessions.delete(token);res.setHeader('Set-Cookie','admin_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return send(res,200,{ok:true});}
       if(req.method==='GET'&&url.pathname==='/api/admin/data')return send(res,200,store.list());
       if(req.method==='POST'&&url.pathname==='/api/admin/partner'){try{store.addPartner((await body(req)).name);return send(res,200,{ok:true});}catch(error){return send(res,400,{error:error.message});}}
