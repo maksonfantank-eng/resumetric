@@ -16,7 +16,7 @@ async function copy(source,target=source) {
   await cp(join(root,source),dest,{recursive:true});
 }
 // Explicit allowlist: local data, credentials, admin and methodology are excluded.
-for (const path of ['public/app.js','public/interview.js','public/conversation.js','public/style.css','web/browser-api.js','web/pages-entry.js','lib/profile.js','lib/resume-review.js','lib/ats-review.js','lib/document-core.js','config.js']) await copy(path);
+for (const path of ['public/app.js','public/interview.js','public/conversation.js','public/style.css','web/browser-api.js','web/pages-entry.js','web/hosted-api.js','lib/profile.js','lib/resume-review.js','lib/ats-review.js','lib/document-core.js','lib/openai.js','lib/privacy.js','config.js']) await copy(path);
 await copy('node_modules/docx/dist/index.iife.js','assets/docx.js');
 await copy('node_modules/docx/LICENSE','assets/docx-LICENSE.txt');
 await copy('node_modules/jszip/dist/jszip.min.js','assets/jszip.js');
@@ -32,5 +32,7 @@ html=html.replaceAll('href="/style.css"',`href="./${releaseName}/public/style.cs
   .replace(/<a[^>]*href="\/admin"[^>]*>[\s\S]*?<\/a>/g,'')
   .replace('<script type="module" src="/app.js"></script>',`<script src="./${releaseName}/assets/docx.js"></script><script src="./${releaseName}/assets/jszip.js"></script><script type="module" src="./${releaseName}/public/app.js"></script>`);
 await writeFile(join(output,'index.html'),html);
+await mkdir(join(output,'admin'),{recursive:true});
+await writeFile(join(output,'admin/index.html'),`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Resumetric — админка</title><link rel="stylesheet" href="../${releaseName}/public/style.css"></head><body><main class="admin-wrap"><section class="card admin-login"><h1>Панель администратора</h1><p>Для управления нейросетью откройте защищённую онлайн-версию.</p><a class="primary" href="https://resumetric-online-admin.agreeablecoil1024.chatgpt.site/admin">Открыть админку</a></section></main></body></html>`);
 await writeFile(join(output,'.nojekyll'),'');
 console.log(`GitHub Pages build: ${output}`);
