@@ -25,6 +25,7 @@ async function copy(source,target=source) {
 }
 // Explicit allowlist: local data, credentials, admin and methodology are excluded.
 for (const path of ['public/app.js','public/interview.js','public/conversation.js','public/answers.js','public/entry.js','public/goals.js','public/style.css','web/browser-api.js','web/pages-entry.js','web/hosted-api.js','lib/profile.js','lib/resume-review.js','lib/ats-review.js','lib/document-core.js','lib/openai.js','lib/privacy.js','config.js']) await copy(path);
+await copy('web/private-chat.js');
 await copy('node_modules/docx/dist/index.iife.js','assets/docx.js');
 await copy('node_modules/docx/LICENSE','assets/docx-LICENSE.txt');
 await copy('node_modules/jszip/dist/jszip.min.js','assets/jszip.js');
