@@ -143,6 +143,14 @@ async function frontendAsset(path) {
       .replace('<div class="sidebar-bottom"></div>','<div class="sidebar-bottom"><a href="/admin/" class="admin-link">Админ</a></div>');
     return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
   }
+  const article = /^\/(?:rezyume-bez-opyta|dostizheniya-v-rezyume|rezyume-smena-professii)\/$/.test(path);
+  if(article||path==='/favicon.svg') {
+    const upstream=await fetch(new URL(path.slice(1),frontend),{redirect:'error'});
+    return new Response(upstream.body,{status:upstream.status,headers:{
+      'Content-Type':article?'text/html; charset=utf-8':'image/svg+xml',
+      'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'
+    }});
+  }
   if (!/^\/build-[a-f0-9]{12}\/[a-zA-Z0-9._/-]+$/.test(path) || path.includes('//') || path.split('/').includes('..')) return error('Не найдено.',404);
   if (/\/public\/api\.js$/.test(path)) return new Response("import { apiFetch as local } from '../web/pages-entry.js'; import { createHostedApi } from '../web/hosted-api.js'; export const apiFetch = createHostedApi(local);",{headers:{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}});
   const upstream=await fetch(new URL(path.slice(1),frontend),{redirect:'error'});

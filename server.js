@@ -14,6 +14,7 @@ import { moscowMonth } from './lib/time.js';
 import { getOpenAIStatus, callOpenAI, OpenAIError } from './lib/openai.js';
 import { planStatus, startPlanSignIn, disconnectPlan, callChatGPTPlan } from './lib/chatgpt-plan.js';
 import { nextInterviewQuestion } from './public/interview.js';
+import { pages, renderPage } from './lib/content-page.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 if (process.loadEnvFile) { try { process.loadEnvFile(); } catch {} }
@@ -140,7 +141,10 @@ const server = http.createServer(async (req, res) => {
       if(req.method==='POST'&&url.pathname==='/api/admin/payout'){store.markPaid((await body(req)).id);return send(res,200,{ok:true});}
       if(req.method==='GET'&&url.pathname==='/api/admin/export'){const month=url.searchParams.get('month')||'';if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return send(res,400,{error:'Укажите месяц в формате ГГГГ-ММ.'});const lines=[['Дата','Промокод','Партнёр','Сумма','Начисление','Статус выплаты'],...store.list().payments.filter(p=>moscowMonth(p.date)===month).map(p=>[p.date,p.promo,p.partner,p.amount,p.commission,p.payout_status])];res.setHeader('Content-Disposition','attachment; filename="payments.csv"');return send(res,200,'\ufeff'+lines.map(row=>row.map(csvCell).join(';')).join('\r\n'),'text/csv; charset=utf-8');}
     }
-    const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/api.js': ['api.js', 'text/javascript; charset=utf-8'], '/interview.js': ['interview.js', 'text/javascript; charset=utf-8'], '/conversation.js': ['conversation.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin':['admin.html','text/html; charset=utf-8'], '/admin.js':['admin.js','text/javascript; charset=utf-8'] };
+    const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/api.js': ['api.js', 'text/javascript; charset=utf-8'], '/interview.js': ['interview.js', 'text/javascript; charset=utf-8'], '/conversation.js': ['conversation.js', 'text/javascript; charset=utf-8'], '/answers.js': ['answers.js', 'text/javascript; charset=utf-8'], '/goals.js': ['goals.js', 'text/javascript; charset=utf-8'], '/entry.js': ['entry.js', 'text/javascript; charset=utf-8'], '/favicon.svg': ['favicon.svg', 'image/svg+xml'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin':['admin.html','text/html; charset=utf-8'], '/admin.js':['admin.js','text/javascript; charset=utf-8'] };
+    if (req.method === 'GET' && url.pathname === '/') return send(res, 200, (await readFile(path.join(root,'public','index.html'),'utf8')).replace('<!--seo-->','<meta name="robots" content="noindex">'), 'text/html; charset=utf-8');
+    const article = pages.find(page => url.pathname === `/${page.slug}/`);
+    if (req.method === 'GET' && article) return send(res, 200, renderPage(article, {style:'/style.css',home:'/',icon:'/favicon.svg'}), 'text/html; charset=utf-8');
     if (req.method === 'GET' && files[url.pathname]) { const [file, type] = files[url.pathname]; return send(res, 200, await readFile(path.join(root, 'public', file)), type); }
     return send(res, 404, { error: 'Не найдено' });
   } catch { return send(res, 400, { error: 'Не удалось обработать запрос.' }); }
